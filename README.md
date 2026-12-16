@@ -39,18 +39,37 @@ inattention. That last one is where most rear-end collisions come from.
   than snapping between states.
 - **Routing** is a table lookup: one reverse Dijkstra per destination gives, for every junction,
   the edge to take next. Agents weigh that time-to-goal against how full each road out of the
-  junction currently is, with a little personal noise — which is what stops a thousand agents
-  from all piling onto the same four arterials.
+  junction currently is, with a little personal noise, so two drivers in the same place do not
+  always agree. It spreads them, but only so far: at 1,000 agents the busiest 5% of the lane
+  length still holds about half the cars.
 - **Perception** is a forward cone, sorted into the car in its own path, a car crossing its path,
   and wreckage worth slowing down for. Neighbours come from a 30 m spatial hash.
 - **Right of way** at unsignalised junctions is decided antisymmetrically, so two cars never both
-  decide to yield (or both decide to go).
+  decide to yield (or both decide to go). Where OpenStreetMap records traffic signals, the
+  junction runs a two-phase cycle instead.
+- **Not entering a junction it cannot clear** is what keeps the network from locking up. A car
+  waits on its own side unless the far side has room for the whole of it past the crossing. Switch
+  that rule off and the map gridlocks within a couple of minutes.
 - **Lanes** are placed from each road's measured kerb distance rather than its centreline, so a
   centre turn lane or an uneven forward/backward split puts cars between the painted lines
   instead of on them. Turns follow a fillet curve that leaves the old lane and enters the new one
   along their own directions.
 - **Crashes** stop both cars where they hit, with hazard lights. Traffic queues behind them; after
   a few seconds the cars straighten up, limp to the shoulder and rejoin.
+
+### How many agents the network can carry
+
+Measured over 5-minute runs, average speed against the number of agents:
+
+| agents | 50 | 100 | 200 | 300 | 400 | 600 | 800 | 1,200 |
+|---|---|---|---|---|---|---|---|---|
+| avg mph | 17.0 | 13.3 | 11.2 | 9.2 | 8.5 | 6.6 | 6.4 | 5.6 |
+
+Trips completed peak around 300-400 agents and do not improve above that: past the knee the extra
+cars queue rather than travel. The default of 250 sits just inside it. This is the network's own
+shape, not a limit of the agent logic -- the map has a junction every 41 m on average and nearly a
+quarter of its links are shorter than 15 m, so queues reach back from one junction into the last.
+Turning the give-way and junction-box rules off makes it slower still, not faster.
 
 With 1,000 agents the simulation step costs about 2 ms, so it holds 60 fps on an ordinary laptop
 with room to spare for drawing. Cars near the camera use the full 1,120-triangle model; past
@@ -62,6 +81,7 @@ Roughly 2.0 km × 2.4 km centred on 32.9855° N, 96.7505° W, taken from OpenStr
 
 - **1,159 junctions** and **2,617 directed road segments**, with per-road lane counts, speed
   limits and measured kerb lines
+- **10 signalised intersections** and 172 stop signs, placed where OpenStreetMap records them
 - buildings with procedural windows drawn in the shader — no textures to download
 - 5,444 trees, 560 street lights, 34 DART bus stops, benches, bike racks and shelters
 - 123 place labels and named roads
@@ -141,7 +161,8 @@ Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributor
 the [Open Database License](https://opendatacommons.org/licenses/odbl/). The geometry in
 `world.glb`, `graph.json` and `extras.json` is derived from that data and carries the same terms.
 
-The viewer and simulation code has no licence attached yet. Until one is added, default copyright
-applies and you should ask before reusing it.
+The viewer and simulation code is under the [MIT licence](LICENSE) — reuse it, change it, build
+on it; just keep the copyright notice. The map data keeps its own ODbL terms above, which the MIT
+licence does not override.
 
 Built with [three.js](https://threejs.org/).

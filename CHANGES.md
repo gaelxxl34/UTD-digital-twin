@@ -1,3 +1,109 @@
+# The lights, and why the traffic is slow — 2026-12-16 (fifth pass)
+
+Two things here: traffic signals now sit at the junctions they control, and the congestion
+question is settled. The second is mostly a record of things that did not work, which is the
+useful part.
+
+## Signals were controlling a point fifteen metres before the junction
+
+OpenStreetMap maps an American signalised intersection by hanging a `highway=traffic_signals`
+node on each approach arm, at the stop line, not on the node where the streets cross. That is
+correct mapping — the signal head really is back at the stop line. But the simulation keys a
+signal cycle off the node, so it was running a cycle on a point mid-block and leaving the
+intersection itself to the give-way rules. Of the 38 signal nodes in the graph, 30 sat 10 to 20 m
+short of a junction and only 8 were on one.
+
+`pipeline/signalise.py` walks each signal along the road to the junction it belongs to, up to
+80 m, and moves the flag there. Nothing is invented: the signals are the ones the map already
+records, and the two that have no junction near them — mid-block pedestrian crossings — stay
+where they are. It is idempotent, and `pipeline/rebuild.sh` now runs it.
+
+The visible result at a crossing like Campbell is six signal heads standing at the four stop
+lines instead of two set back from the junction. `site/graph.json` changes by 45 node flags and
+nothing else: every edge, every coordinate is byte-identical.
+
+It makes no measurable difference to the traffic (six paired 1,000-agent runs: 5.8 mph vs 5.7,
+60.5 arrivals vs 59.3 — inside the run-to-run spread either way). It is in because it is right,
+not because it is faster.
+
+## The congestion is the network, and here is the proof
+
+Measured over 5-minute runs:
+
+| agents | 50 | 100 | 200 | 300 | 400 | 600 | 800 | 1,200 |
+|---|---|---|---|---|---|---|---|---|
+| avg mph | 17.0 | 13.3 | 11.2 | 9.2 | 8.5 | 6.6 | 6.4 | 5.6 |
+
+A single agent on an empty map does 27.7 mph, so the car model is not the limit. Trips completed
+peak around 300-400 and flatten; past that the extra agents queue rather than travel.
+
+The decisive test was to take the junction rules away and see what the ceiling becomes:
+
+| | avg mph | arrivals | crashes |
+|---|---|---|---|
+| as shipped | 5.1 | 58 | 34 |
+| nobody gives way | 4.3 | 41 | 56 |
+| no junction-box rule | 5.1 | 49 | 27 |
+| neither | 4.6 | 40 | 39 |
+
+Removing the constraint makes it **worse**. Whatever is holding the network back, it is not the
+give-way logic — you cannot go faster by deleting it.
+
+What it is instead: 73 per cent of stopped cars are held out of a junction because the far side
+has no room for them. Tracing the worst queues, the head of each one is 3 to 9 m from a junction
+with a stopped car 11 to 18 m ahead, on a next link 10 to 30 m long. That is spillback. The map
+has a junction every 41 m on average and 23 per cent of its links are shorter than 15 m, while a
+car plus clearance needs about 15 m — so on a short link the condition is close to unsatisfiable
+and queues reach back from one junction into the one before it. Take the rule away and the cars
+park across the junctions instead, which is the table above.
+
+My earlier note that this was "3 per cent of jam density, the roads are nearly empty" was true on
+average and misleading. The cars are not spread out: the busiest 5 per cent of the lane length
+holds about half of them, and half the cars sit on links at a quarter of jam density or worse.
+
+## Tried in this pass, measured, discarded
+
+- **Signals at the junctions**, as above: neutral. Kept anyway, for fidelity.
+- **Not demoting a car that is stopped only because it is giving way.** The rule that says a car
+  which has not moved for two seconds has given up its turn was also catching cars that were
+  standing still *because of that very rule* — a quarter of all give-ways, by instrumented count,
+  with a mean accumulated wait of 10.9 s. The circularity is real; fixing it changed nothing
+  (arrivals 57.7 vs 60.0 over 5 runs). The cars simply yield for the next reason down the list.
+- **Four times as many destinations** (11x15 neighbourhood grid, not 5x7): arrivals 56.2 vs 60.0.
+  No.
+- **Route variety** — three and five route tables per destination, each pricing the links
+  differently, each driver keeping one for the trip. On 5 runs this looked like +7.4 arrivals with
+  the variance collapsing from 12.5 to 1.7. On 10 runs it was +2.6, t = 0.67. Noise. The second
+  time this session that a 5-run result has evaporated at 10; 5 runs is not enough to see anything
+  on this map. It also had no mechanism to offer: traffic was no less concentrated with it than
+  without. In hindsight that is expected — `routeNext` already prices each road out of a junction
+  by how full it is and adds per-driver noise, which is strictly more adaptive than a fixed table.
+
+With the six from the previous pass — junction ranking, junction-box relaxation, gap acceptance,
+jerk limiting at two rates, continuous gap-seeking — that is eleven attempts to make the agent
+logic carry more traffic, none of which did. The number to change is the agent count, not the
+rules.
+
+## Also
+
+- The code is under the MIT licence; `README.md` said none was attached.
+- `pipeline/rebuild.sh` now carries a warning that it overwrites the kerb half-widths that were
+  measured off the built geometry and baked into `site/graph.json` by hand. That bake is not in
+  the repository, so a rebuild silently loses it and the page falls back to estimating the kerb.
+  Worth fixing before anyone rebuilds.
+- `README.md`'s claim that the routing noise "stops a thousand agents from all piling onto the
+  same four arterials" was too strong for what it does; it now says how far it actually spreads
+  them, and carries the agent-count table.
+
+## Verified (fifth pass)
+
+- In Chrome, the shipped files: loads clean, no failing requests, 60 fps, 350 agents at 19 mph,
+  signal heads in the right places at three different intersections.
+- `site/graph.json`: every edge and every node coordinate byte-identical to the previous version;
+  45 node flags changed, nothing else. `signalise.py` run twice gives a byte-identical file.
+- No signalised intersection has a phase that serves no approach.
+- Eleven variants A/B-tested against a paired baseline, 5 to 10 runs each at 1,000 agents.
+
 # Lane changes, and what the congestion actually is — 2026-12-16 (fourth pass)
 
 Driven in a real browser this time, not only through the headless harness: Chrome, measuring the
