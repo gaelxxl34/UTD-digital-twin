@@ -26,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true      # switch Pages on itself, so no manual setup is needed
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ./site          # only this folder is published
