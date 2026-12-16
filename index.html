@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>UT Dallas Digital Twin</title>
+<!--
+  The simulation lives in site/. This file only forwards to it, so that the
+  address works whichever way GitHub Pages is configured:
+
+    Source = Deploy from a branch  ->  the repo root is published, and this
+                                       file sends the visitor on to site/.
+    Source = GitHub Actions        ->  site/ is published as the root, this
+                                       file is never deployed, and the
+                                       simulation is served directly.
+
+  The query string is carried across, so ?cars=300&autoplay=1 still works.
+-->
+<script>location.replace('site/' + location.search + location.hash);</script>
+<meta http-equiv="refresh" content="0; url=site/index.html">
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:3rem auto;max-width:34rem;padding:0 1rem}</style>
+<p>Loading the simulation… if nothing happens,
+   <a href="site/index.html">open it here</a>.</p>
