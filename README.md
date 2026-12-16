@@ -4,7 +4,7 @@ An interactive 3D model of the University of Texas at Dallas campus and the surr
 Richardson neighbourhoods, built from OpenStreetMap data, running an agent-based traffic
 simulation of up to 1,000 cars on the real road network.
 
-**Live:** https://digital-twin.utdscala.com/
+**Live:** https://gaelxxl34.github.io/UTD-digital-twin/
 
 Press play, then click any car to ride along and watch what that driver sees, where it is going
 and how it decides. Cars follow speed limits, signals and stop signs, give way to each other at
@@ -103,7 +103,7 @@ its two web fonts, which are cosmetic.
 Useful when embedding:
 
 ```
-https://digital-twin.utdscala.com/?cars=300&autoplay=1&panel=0
+https://gaelxxl34.github.io/UTD-digital-twin/?cars=300&autoplay=1&panel=0
 ```
 
 | Option | Does what | Default |

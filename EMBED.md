@@ -27,7 +27,7 @@ About 1.4 MB loads once, then the page is self-contained.
 The files are published by GitHub Pages, from the `site/` folder of this repository, to:
 
 ```
-https://digital-twin.utdscala.com/
+https://gaelxxl34.github.io/UTD-digital-twin/
 ```
 
 A push to the `main` branch republishes the site automatically — see
@@ -51,7 +51,7 @@ Edit the WordPress page, add a **Custom HTML** block, and paste:
 
 ```html
 <iframe
-  src="https://digital-twin.utdscala.com/"
+  src="https://gaelxxl34.github.io/UTD-digital-twin/"
   title="UT Dallas digital twin: live traffic simulation"
   width="100%"
   height="700"
@@ -70,7 +70,7 @@ instead:
 ```html
 <div style="position:relative;width:100%;aspect-ratio:16/10;min-height:420px">
   <iframe
-    src="https://digital-twin.utdscala.com/"
+    src="https://gaelxxl34.github.io/UTD-digital-twin/"
     title="UT Dallas digital twin: live traffic simulation"
     style="position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:12px"
     loading="lazy"
@@ -87,7 +87,7 @@ the same markup in a page template.
 Add options to the end of the `src` URL:
 
 ```
-https://digital-twin.utdscala.com/?cars=400&risk=6&autoplay=1&panel=0
+https://gaelxxl34.github.io/UTD-digital-twin/?cars=400&risk=6&autoplay=1&panel=0
 ```
 
 | Option | Does what | Default |
@@ -104,7 +104,7 @@ mobile it is the difference between a page that scrolls and one that stutters.
 A good "hero" embed, which runs by itself with no controls:
 
 ```
-https://digital-twin.utdscala.com/?cars=300&autoplay=1&panel=0
+https://gaelxxl34.github.io/UTD-digital-twin/?cars=300&autoplay=1&panel=0
 ```
 
 ## What visitors can do
