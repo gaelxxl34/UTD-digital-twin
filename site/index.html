@@ -3,6 +3,7 @@
 <title>Richardson, TX: Digital Twin</title>
 <meta name="claude:search" content="An interactive 3D model of the University of Texas at Dallas campus and the surrounding Richardson neighborhoods, built from OpenStreetMap data, running an agent-based traffic simulation of up to 1,000 cars on the real road network. Press play, then click any car to ride along and watch what that driver sees, where it is going and how it decides. Cars follow speed limits, signals and stop signs, give way to each other at junctions, and occasionally crash. Similar to a city digital twin, an agent-based model or a SimCity-style traffic viewer.">
 <meta name="claude:viewport-fit-sides" content="cover">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23154734'/%3E%3Crect x='6' y='13' width='20' height='7' rx='2.5' fill='%23e87500'/%3E%3Crect x='10' y='9.5' width='12' height='5' rx='2' fill='%23e87500'/%3E%3Ccircle cx='11' cy='21' r='2.2' fill='%23eef3ef'/%3E%3Ccircle cx='21' cy='21' r='2.2' fill='%23eef3ef'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -163,7 +164,7 @@ const $ = id => document.getElementById(id);
 // A phone or small tablet, judged by the device rather than the window: an embed 700px tall on a
 // desktop is not a phone. Drawing this scene at full resolution with multisampling is what makes a
 // 3D page die quietly on a mobile GPU, so below it is drawn more cheaply.
-const SMALL = matchMedia('(pointer:coarse)').matches || Math.min(screen.width, screen.height) <= 820;
+const SMALL = matchMedia('(pointer:coarse)').matches || Math.min(screen.width, screen.height) <= 700;
 
 // Nothing on a phone tells you why a 3D page went blank. Say it on the page instead of failing mute.
 let failed = false;
@@ -1372,6 +1373,7 @@ function initCar(c, ei, lane, s){
   c.state = 0; c.note = ''; c.trips = 0; c.think = 1 + Math.random() * 3; c.replanned = false;
   c.fromNode = -1; c.enterH = 0; c.yieldT = 0; c.yieldTo = -1; c.inJunction = false;
   c.cv = null; c.cl = 0; c.turnV = 99; c.sway = 0; c.swayT = 0; c.push = 0; c.phase = 0; c.pullTo = 0;
+  c.lcTo = -1; c.lcD = 0; c.lcT = 0; c.lcDur = 0;
   c.noise = 4 + Math.random() * 26;              // how much this driver's judgement differs from the next
   roll(c, pickType());
   newGoal(c, E[ei].v);
@@ -1688,14 +1690,20 @@ function decide(dt, acc){
    turning to face the next lane and turning back. */
 function changeLane(c, to){
   const ed = E[c.e];
-  c.sway += laneOff(ed, c.lane) - laneOff(ed, to);     // same spot on the road, new lane
-  c.lane = to;
+  // The move is a crossing that takes time, not an instant change of lane number. c.lane stays
+  // the lane the body is actually in and flips at the half-way line, so a driver is only ever
+  // queued in the lane it is mostly occupying — which is what the cars behind it are reading.
+  c.lcD = laneOff(ed, to) - laneOff(ed, c.lane);       // how far across, and which way
+  c.lcTo = to; c.lcT = 0;
+  // Slow enough that the nose only has to come round a few degrees: a lane change is steering,
+  // not a swerve. Below about 7 m/s the clamp stops it dragging on forever.
+  c.lcDur = Math.max(2.8, Math.min(6, 1.5 * Math.abs(c.lcD) / (0.12 * Math.max(c.v, 7))));
 }
 function tryLaneChange(c){
   const ed = E[c.e];
   if(ed.lanes < 2 || (c.cv && c.s < 0)) return false;
-  if(c.s < 10 || ed.L - c.s < 30) return false;        // not on the doorstep of a junction
-  if(Math.abs(c.sway) > 0.35) return false;            // still settling from the last one
+  if(c.s < 10 || ed.L - c.s < 45) return false;        // room to finish before the junction
+  if(c.lcDur > 0) return false;                        // still carrying out the last one
   const ld = c.lead >= 0 ? cars[c.lead] : null;
   const held = (ld && c.leadF < 28 && (ld.crashed || ld.v < c.v * 0.7)) ||
                (c.gap < 16 && c.v < ed.sp * 0.55);
@@ -1705,7 +1713,15 @@ function tryLaneChange(c){
     if(to < 0 || to >= ed.lanes) continue;
     const b = ed.buckets[to];
     let clear = true;
-    if(b) for(const k of b){ const ds = cars[k].s - c.s; if(ds > -10 && ds < 15){ clear = false; break; } }
+    // The crossing takes seconds, so the gap has to still be there when it ends. A snapshot of
+    // the lane was what let a faster car draw alongside half way through and end up inside us.
+    const dur = Math.max(2.8, Math.min(6, 1.5 * 3.5 / (0.12 * Math.max(c.v, 7))));
+    if(b) for(const k of b){
+      const o = cars[k], ds = o.s - c.s, end = ds + (o.v - c.v) * dur;
+      if(ds > -10 && ds < 15){ clear = false; break; }        // alongside now
+      if(ds < 0 && end > -9){ clear = false; break; }         // catches us up before we are over
+      if(ds > 0 && end < 12){ clear = false; break; }         // or we run up on them
+    }
     if(!clear) continue;
     changeLane(c, to);
     c.note = ld && ld.crashed ? 'Pulling out around the wreck' : 'Moving over to get past';
@@ -1777,6 +1793,7 @@ function integrate(dt, acc){
     while(c.s >= E[c.e].L && hops++ < 4){
       const prev = c.e, at = E[prev].v, pe = E[prev], oldLane = Math.min(c.lane, pe.lanes - 1);
       c.s -= pe.L;
+      c.lcDur = 0;                 // the lane it was crossing to belongs to the edge it just left
       c.fromNode = at; c.enterH = pe.hEnd;
       if(goals[c.goal] && at === goals[c.goal].node){     // arrived: pick the next errand
         c.trips++; stats.trips++;
@@ -1817,12 +1834,18 @@ function updatePositions(dt){
     const c = cars[i];
     if(c.crashed && c.phase === 0){ c.cos = Math.cos(c.h); c.sin = Math.sin(c.h); continue; }
     const was = c.sway + c.push;
-    c.sway += (c.swayT - c.sway) * Math.min(1, dt * 1.3);
+    if(c.lcDur > 0 && !c.crashed){
+      c.lcT += dt;
+      const u = Math.min(1, c.lcT / c.lcDur), e = u * u * (3 - 2 * u);
+      if(u >= 0.5 && c.lane !== c.lcTo) c.lane = c.lcTo;     // half way: it is in the new lane now
+      c.sway = c.lane === c.lcTo ? c.lcD * (e - 1) : c.lcD * e;   // same spot on the road either way
+      if(u >= 1){ c.lcDur = 0; c.sway = 0; }
+    } else c.sway += (c.swayT - c.sway) * Math.min(1, dt * 1.3);
     c.push -= c.push * Math.min(1, dt * 3);
     const [x, y, h0] = place(c);
     // Moving across is a drift, not a swerve: the nose turns by as much as the sideways motion
     // actually warrants and no more, which is the difference between changing lane and veering.
-    const lean = dt > 0 ? Math.max(-0.33, Math.min(0.33, Math.atan2((was - c.sway - c.push) / dt, Math.max(c.v, 4)))) : 0;
+    const lean = dt > 0 ? Math.max(-0.2, Math.min(0.2, Math.atan2((was - c.sway - c.push) / dt, Math.max(c.v, 6)))) : 0;
     const h = h0 + lean;
     const d = ((h - c.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
     c.h += d * Math.min(1, dt * (c.crashed ? 1.5 : 9));   // a wreck straightens up slowly
@@ -1929,7 +1952,7 @@ function crash(a, b){
   const hit = [a, b].filter(c => !c.crashed);
   if(!hit.length) return;
   hit.forEach((c, k) => {
-    c.crashed = true; c.v = 0; c.phase = 0; c.crashT = 7 + k * 4 + Math.random() * 6;
+    c.crashed = true; c.v = 0; c.phase = 0; c.lcDur = 0; c.crashT = 7 + k * 4 + Math.random() * 6;
     c.pullTo = 2.7 - k * 1.5;                        // they do not both pull into the same spot
     c.h += (Math.random() - 0.5) * 1.1; c.state = 8;
     c.note = 'Collision — stopped where it happened';

@@ -1,3 +1,106 @@
+# Lane changes, and what the congestion actually is — 2026-12-16 (fourth pass)
+
+Driven in a real browser this time, not only through the headless harness: Chrome, measuring the
+cars themselves rather than guessing from the code.
+
+## A lane change looked like a swerve, because it was one
+
+`changeLane` moved the car's lane *number* the instant the move began, then let the sideways
+offset decay exponentially. Exponential decay is at its fastest the moment it starts, so the
+sideways speed was 4.6 m/s on the first frame, which drove the nose straight onto its +/-19 deg
+steering clamp and held it there. Measured over ~10,000 samples in the browser, a car changing
+lane pointed a median 9.8 deg off its own lane with a 95th percentile of 18.7 and a maximum of
+18.8 — pinned against the limiter, which was doing the steering.
+
+Flipping the lane number at the *start* was also wrong on its own terms: for the whole crossing
+the car was queued in a lane it had not reached, and invisible to the cars behind it in the lane
+it was still physically in. Lengthening the move to make it look better made that blind window
+longer and put crashes up by half.
+
+Now the crossing is an eased S whose length is matched to speed, the lane number flips at the
+half-way line so a car is always queued in the lane its body is mostly in, and the gap test looks
+ahead over the whole crossing instead of taking a snapshot — a faster car drawing alongside half
+way through was what put cars inside each other. The clamp is a backstop again rather than the
+thing steering.
+
+| | median | 95th | max |
+|---|---|---|---|
+| before | 9.8 deg | 18.7 deg | 18.8 deg |
+| after | 4.8 deg | 5.5 deg | 5.5 deg |
+
+Cars not changing lane were already straight, and still are: median 0 deg, 95th percentile 2 deg.
+
+Eight paired runs of 1,000 agents for five minutes, against the build it replaces:
+
+| | speed | arrivals | crashes |
+|---|---|---|---|
+| before | 5.7 +- 0.2 mph | 121 +- 7 | 66.2 +- 11.6 |
+| after | 5.5 +- 0.2 mph | 120 +- 12 | 54.5 +- 10.2 |
+
+About 18 per cent fewer crashes, the same throughput, and about 0.2 mph slower — consistently, in
+seven of the eight runs, because a car part way through a crossing cannot start another one.
+
+## The congestion is the road graph, not the drivers
+
+Worth writing down, because six separate attempts to fix it in the agent code all failed and the
+failures are the evidence.
+
+At 1,000 agents the average speed falls from 15 mph to about 6, with roughly 500 cars stopped. It
+looks like gridlock. It is not congestion: 215 lane-km of road carrying 1,000 cars is 4.7 cars per
+lane-km, about **3 per cent of jam density**. The roads are nearly empty.
+
+What the measurements say:
+
+- **Crashes are irrelevant.** At 0 per cent risk takers there were 3 crashes in six minutes and
+  still 512 cars stopped at 5 mph; at 15 per cent there were 118 crashes and 509 stopped at 6 mph.
+- **Of 517 stopped cars**: 247 queued behind something, 134 held out of a junction box, 114
+  giving way, 13 at a red light.
+- **8 of this map's 618 junctions are signalised**, and 1 has a stop sign. The OSM extract carries
+  38 signal nodes and 172 stop nodes, but almost all sit on mid-block nodes rather than at the
+  intersections, so they control nothing.
+- The median link is 41 m. A car meets a junction every few seconds, stops at a good share of
+  them, and waits about 10-20 s. 41 m per 16 s is 5.7 mph — which is where every variant landed.
+
+Tried and discarded, each measured against a paired baseline: giving a car that has reached the
+line priority over one still approaching (the ranking really is wrong — a stopped car scored 8.3
+against 2.7 for a car 40 m away — but fixing it changed nothing and pushed the worst wait from 80 s
+to 379 s); capping the junction-box clearance by what a short link can physically provide;
+gap acceptance, so two cars that want the junction at different times do not treat each other as a
+conflict; limiting how fast acceleration may change, at two different rates; and letting a car held
+up look for a gap alongside every tick instead of every few seconds.
+
+Gap acceptance looked like 16 per cent fewer crashes and 6 per cent more arrivals over three runs.
+It did not replicate over six. Baseline alone ranges from 5.33 to 6.10 mph and 56 to 70 crashes
+between identical runs, so three runs can show almost anything.
+
+The change that should work is giving the model the traffic lights the real city has, at
+Campbell, Coit, Floyd and Renner. That belongs in `pipeline/osm_to_layers.py`, and it changes what
+the model claims about Richardson, so it is not made here.
+
+## Also
+
+- The mobile cutback added in the previous pass triggered on any screen whose smaller side was
+  820 px or less, which includes an ordinary 1366x768 laptop. Lowered to 700; phones are 430-480
+  px wide and still trigger.
+- An inline SVG icon, so the page no longer leaves a 404 for `favicon.ico` in the console.
+
+## Verified (fourth pass)
+
+- In Chrome: loads clean, **no failing requests at all**, 60 fps, the start overlay and the
+  simulation work, the world renders correctly.
+- Lane-change and cruising angles as in the table above, ~10,000 samples per build.
+- Eight paired 1,000-agent runs: 0 NaN states, 0 cars outside the model, 0 cars below their own
+  curve.
+- `removal.js`: 200 one-by-one removals, `clearJam` towing 109, a refill to 300 recovering to
+  14.7 mph, 119 follow-preservation trials, towing the followed car from front, middle and end —
+  all invariants held.
+- `jamtest.js`: top 12 flagged blockages were 12 genuine queue heads, 0 mid-queue, 0 merely
+  waiting at a light.
+
+## Still not verified
+
+- Nothing on a real phone or tablet. The browser here is desktop Chrome with software rendering.
+
 # Intersections you can turn through — 2026-12-15 (third pass)
 
 Everything below still stands. This pass is about the shape of the junctions themselves, in

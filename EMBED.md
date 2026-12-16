@@ -13,7 +13,7 @@ Everything lives in the `site/` folder:
 
 | File | Size | What it is |
 |---|---|---|
-| `index.html` | 134 KB | the whole viewer and simulation |
+| `index.html` | 138 KB | the whole viewer and simulation |
 | `world.glb` | 1.0 MB | the buildings, roads, trees and water |
 | `graph.json` | 236 KB | the road network the cars drive on, with each road's measured kerb line |
 | `extras.json` | 113 KB | trees, lamps, bus stops, building names |
